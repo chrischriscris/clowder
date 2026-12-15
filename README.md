@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/logo-dark.svg">
-    <img src="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/logo.svg" alt="clowder" height="64">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/logo-animated-dark.svg">
+    <img src="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/logo-animated.svg" alt="clowder" height="64">
   </picture>
 </h1>
 

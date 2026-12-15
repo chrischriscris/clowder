@@ -2,12 +2,13 @@
 
 | File | |
 | --- | --- |
-| `logo.svg`, `logo-dark.svg` | Logo for light and dark backgrounds. The README picks one by color scheme. |
+| `logo.svg`, `logo-dark.svg` | Logo for light and dark backgrounds. |
+| `logo-animated.svg`, `logo-animated-dark.svg` | The same, animated in CSS: the front cat blinks and the two others hide behind it, every 8 s. Still when reduced motion is on. The README picks one by color scheme. |
 | `icon.png` | App icon, 1024 px, macOS style (margin and shadow). |
 | `social.png` | GitHub social preview, 1280×640. Set it in the repo's Settings → Social preview. |
 | `clowder.icon` | Source of the icon, an Icon Composer document. |
 
-The hub serves its own copies from `src/ui/`: `logo.svg` (one file that follows the color scheme) and `favicon.png` (128 px).
+The hub serves its own copies from `src/ui/`: `logo.svg` (one file that follows the color scheme, and plays the animation once) and `favicon.png` (128 px).
 
 The wordmark is Satoshi Bold by Indian Type Foundry ([Fontshare](https://www.fontshare.com/fonts/satoshi), ITF Free Font License), converted to outlines. The font itself is not in the repo.
 
