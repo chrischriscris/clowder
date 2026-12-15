@@ -26,6 +26,7 @@ export async function worktrees(dir) {
       return {
         path: fs.realpathSync(fields.worktree),
         branch: typeof fields.branch === "string" ? fields.branch.replace(/^refs\/heads\//, "") : "",
+        head: typeof fields.HEAD === "string" ? fields.HEAD : null,
         bare: fields.bare === true,
       };
     })
@@ -73,9 +74,17 @@ export function repoNames(roots) {
   return names;
 }
 
+// The repo's .git folder. In a main checkout that is simply <root>/.git, which saves a git call
+// on every look; git is asked only for anything else (a submodule, a separate git dir).
+const gitDirs = new Map();
 async function gitDir(root) {
-  const { stdout } = await run("git", ["-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  return stdout.trim();
+  if (gitDirs.has(root)) return gitDirs.get(root);
+  const plain = path.join(root, ".git");
+  const dir = fs.statSync(plain, { throwIfNoEntry: false })?.isDirectory()
+    ? plain
+    : (await run("git", ["-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
+  gitDirs.set(root, dir);
+  return dir;
 }
 
 function packageManager(root) {

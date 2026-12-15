@@ -2,7 +2,6 @@
 // in between: the worktree list says what exists, the listening sockets say what is up, and
 // the folder each listening process runs in says which worktree it belongs to.
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import { worktrees } from "./repo.mjs";
 import { HOME, envValue, portIn, readJson, run, slug } from "./util.mjs";
@@ -15,8 +14,9 @@ let socketCache = { at: 0, list: [], pending: null };
 export async function listeners({ maxAge = 1500 } = {}) {
   if (Date.now() - socketCache.at < maxAge) return socketCache.list;
   socketCache.pending ??= (async () => {
-    let list = await fromLsof();
-    if (list === null && process.platform === "linux") list = await fromSs();
+    // On Linux, ss and /proc are much cheaper than lsof, which walks every process's files.
+    let list = process.platform === "linux" ? await fromSs() : null;
+    list ??= await fromLsof();
     // The hub is never a worktree's app, even when it was started inside one.
     const hubPid = readJson(path.join(HOME, "hub.json"))?.pid;
     list = (list ?? []).filter((s) => s.pid !== process.pid && s.pid !== hubPid);
@@ -27,11 +27,19 @@ export async function listeners({ maxAge = 1500 } = {}) {
   return socketCache.pending;
 }
 
+// -b skips the kernel calls that can block (macOS lists the same sockets three times faster
+// with it); on Linux it would hide the folders, which come from readlink there.
+const LSOF = process.platform === "darwin" ? ["-b", "-w"] : ["-w"];
+
+// The folder of each listening process, looked up once while it listens: a process doesn't
+// move after it starts serving, and this saves the second lsof on most looks.
+const cwdOf = new Map(); // pid -> folder or null
+
 // [{ pid, port, host, cwd }] from lsof, or null when lsof isn't installed.
 async function fromLsof() {
   let out;
   try {
-    ({ stdout: out } = await run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]));
+    ({ stdout: out } = await run("lsof", [...LSOF, "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]));
   } catch (err) {
     if (err.code === "ENOENT") return null;
     out = err.stdout ?? ""; // lsof exits 1 when it finds nothing
@@ -46,15 +54,17 @@ async function fromLsof() {
       if (port) rows.push({ pid, port, host: line.slice(1, at).replace(/^\[|\]$/g, "") });
     }
   }
-  const pids = [...new Set(rows.map((r) => r.pid))];
-  const cwdOf = new Map();
-  if (pids.length) {
+  const pids = new Set(rows.map((r) => r.pid));
+  for (const known of cwdOf.keys()) if (!pids.has(known)) cwdOf.delete(known);
+  const unknown = [...pids].filter((p) => !cwdOf.has(p));
+  if (unknown.length) {
     let cwds;
     try {
-      ({ stdout: cwds } = await run("lsof", ["-a", "-d", "cwd", "-Fn", "-p", pids.join(",")]));
+      ({ stdout: cwds } = await run("lsof", [...LSOF, "-a", "-d", "cwd", "-Fn", "-p", unknown.join(",")]));
     } catch (err) {
       cwds = err.stdout ?? "";
     }
+    for (const p of unknown) cwdOf.set(p, null);
     for (const line of cwds.split("\n")) {
       if (line.startsWith("p")) pid = Number(line.slice(1));
       else if (line.startsWith("n")) cwdOf.set(pid, line.slice(1));
@@ -63,7 +73,7 @@ async function fromLsof() {
   return rows.map((r) => ({ ...r, cwd: cwdOf.get(r.pid) ?? null }));
 }
 
-// The same from ss and /proc, for Linux machines without lsof.
+// The same from ss and /proc, on Linux.
 async function fromSs() {
   let out;
   try {
@@ -119,7 +129,8 @@ const answered = new Map(); // "pid:port" -> Promise<boolean>
 function answersHttp(socket) {
   const key = `${socket.pid}:${socket.port}`;
   if (answered.has(key)) return answered.get(key);
-  const check = new Promise((resolve) => {
+  const check = new Promise(async (resolve) => {
+    const { default: http } = await import("node:http"); // only when needed, so most CLI commands skip loading it
     let slow = false;
     const req = http.get({ host: connectHost([socket]), port: socket.port, path: "/", timeout: 800 }, (res) => {
       res.destroy();
@@ -152,48 +163,93 @@ export function declaredPort(spec, dir) {
   return null;
 }
 
-// Last commit and uncommitted changes, for the hub page only. git status costs real time on a
-// big repo, so this is kept for half a minute.
-const detailCache = new Map();
-async function gitDetail(dir) {
-  const hit = detailCache.get(dir);
+// Last commit and uncommitted changes, for the hub page only.
+//
+// Commits are looked up by the HEAD each worktree already reports, all in one git call, and
+// kept by hash: a commit never changes, so only new HEADs cost anything.
+const commits = new Map(); // full hash -> { subject, time, sha }
+async function commitsOf(root, heads) {
+  const missing = [...new Set(heads.filter((h) => h && !commits.has(h)))];
+  if (missing.length) {
+    if (commits.size > 1000) commits.clear();
+    try {
+      const { stdout } = await run("git", ["-C", root, "log", "--no-walk=unsorted", "--format=%H%x1f%s%x1f%ct%x1f%h", ...missing]);
+      for (const line of stdout.split("\n").filter(Boolean)) {
+        const [hash, subject, time, sha] = line.split("\x1f");
+        commits.set(hash, { subject, time: Number(time), sha });
+      }
+    } catch {}
+  }
+}
+
+// "3 hours ago", as git's %cr would say it, from a commit time.
+function ago(time) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - time));
+  const units = [["year", 31_536_000], ["month", 2_592_000], ["week", 604_800], ["day", 86_400], ["hour", 3600], ["minute", 60]];
+  for (const [unit, size] of units) {
+    const n = Math.floor(s / size);
+    if (n >= 1) return `${n} ${unit}${n > 1 ? "s" : ""} ago`;
+  }
+  return `${s} second${s === 1 ? "" : "s"} ago`;
+}
+
+// git status costs real time on a big repo, so it is kept for half a minute and run a few at a
+// time. --no-optional-locks keeps it from taking the index lock while an agent commits.
+const statusCache = new Map(); // folder -> { at, value }
+let statusRunning = 0;
+const statusQueue = [];
+async function changesIn(dir) {
+  const hit = statusCache.get(dir);
   if (hit && Date.now() - hit.at < 30_000) return hit.value;
-  const value = await Promise.all([
-    run("git", ["-C", dir, "log", "-1", "--format=%s%x1f%cr%x1f%h"]).then(
-      ({ stdout }) => {
-        const [subject, when, sha] = stdout.trim().split("\x1f");
-        return { subject, when, sha };
-      },
-      () => null,
-    ),
-    run("git", ["-C", dir, "status", "--porcelain"]).then(
-      ({ stdout }) => stdout.split("\n").filter(Boolean).length,
-      () => null,
-    ),
-  ]).then(([commit, changes]) => ({ commit, changes }));
-  detailCache.set(dir, { at: Date.now(), value });
+  if (statusRunning >= 4) await new Promise((r) => statusQueue.push(r));
+  statusRunning++;
+  let value = null;
+  try {
+    const { stdout } = await run("git", ["--no-optional-locks", "-C", dir, "status", "--porcelain"]);
+    value = stdout.split("\n").filter(Boolean).length;
+  } catch {
+  } finally {
+    statusRunning--;
+    statusQueue.shift()?.();
+  }
+  statusCache.set(dir, { at: Date.now(), value });
   return value;
 }
 
-export async function discover(repo, { detail = false, maxAge } = {}) {
-  const [trees, sockets] = await Promise.all([worktrees(repo.root), listeners({ maxAge })]);
-  const checkouts = trees.filter((t) => !t.bare);
-  const paths = checkouts.map((t) => t.path);
-  const owner = (s) => owningCheckout(s.cwd, paths);
-  const assigned = readJson(PORTS_FILE, {});
+// The checkouts of a repo with their addresses' names: "main" for the first, the folder name for
+// the others. Two worktrees can share a folder name in different places; the first keeps it.
+export function named(trees) {
   const mainPath = trees[0] && !trees[0].bare ? trees[0].path : null;
   const taken = new Set(["main"]);
-
-  return Promise.all(
-    checkouts.map(async (tree) => {
+  return trees
+    .filter((t) => !t.bare)
+    .map((tree) => {
       const isMain = tree.path === mainPath;
       let name = "main";
       if (!isMain) {
-        // Two worktrees can share a folder name in different places; the first keeps the address.
         name = slug(path.basename(tree.path));
         if (!name || taken.has(name)) name = null;
         else taken.add(name);
       }
+      return { name, path: tree.path, branch: tree.branch, head: tree.head, isMain };
+    });
+}
+
+// Only the worktrees and their names, with no look at sockets: enough for an address or the logs.
+export async function checkouts(repo) {
+  return named(await worktrees(repo.root));
+}
+
+export async function discover(repo, { detail = false, maxAge } = {}) {
+  const [trees, sockets] = await Promise.all([worktrees(repo.root), listeners({ maxAge })]);
+  const list = named(trees);
+  const paths = list.map((t) => t.path);
+  const owner = (s) => owningCheckout(s.cwd, paths);
+  const assigned = readJson(PORTS_FILE, {});
+  if (detail) await commitsOf(repo.root, list.map((t) => t.head));
+
+  return Promise.all(
+    list.map(async (tree) => {
       const heldBy = (port) => {
         const on = sockets.filter((s) => s.port === port);
         return on.length ? (owner(on[0]) ?? "another program") : null;
@@ -227,17 +283,20 @@ export async function discover(repo, { detail = false, maxAge } = {}) {
       }
 
       const serving = sockets.filter((s) => s.port === port && owner(s) === tree.path);
+      const commit = commits.get(tree.head);
       return {
-        name,
+        name: tree.name,
         path: tree.path,
         branch: tree.branch,
-        isMain,
+        isMain: tree.isMain,
         port,
         running,
         portHeldBy: portHeldBy === tree.path ? null : portHeldBy,
         host: connectHost(serving),
         pids: [...new Set(serving.map((s) => s.pid))],
-        ...(detail ? await gitDetail(tree.path) : {}),
+        ...(detail
+          ? { commit: commit ? { subject: commit.subject, when: ago(commit.time), sha: commit.sha } : null, changes: await changesIn(tree.path) }
+          : {}),
       };
     }),
   );

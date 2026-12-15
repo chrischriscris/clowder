@@ -114,18 +114,22 @@
     </section>`;
   }
 
-  // Refreshes only while the tab is visible, faster while something is starting or stopping.
+  // Refreshes only while the tab is visible: every second while something is starting or
+  // stopping, every few seconds while you look at it, and rarely when the window is in the back.
+  // The page is only redrawn when something changed, so a selection or hover isn't lost.
   let timer;
+  let last = "";
   async function refresh() {
     clearTimeout(timer);
     if (document.hidden) return;
     try {
       const data = await (await fetch("/__clowder/api/state?detail", { cache: "no-store" })).json();
-      document.getElementById("repos").innerHTML = data.repos.length
+      const html = data.repos.length
         ? data.repos.map(section).join("")
         : `<p class="empty">No repos yet. Run <code>clowder</code> inside a git repo to add it.</p>`;
+      if (html !== last) document.getElementById("repos").innerHTML = last = html;
       const active = data.repos.some((r) => r.instances.some((i) => i.job?.state === "busy"));
-      timer = setTimeout(refresh, active ? 1000 : 4000);
+      timer = setTimeout(refresh, active ? 1000 : document.hasFocus() ? 4000 : 15000);
     } catch {
       document.getElementById("foot").innerHTML = '<span class="error">The hub stopped. Run <code>clowder</code> to bring it back.</span>';
       timer = setTimeout(refresh, 5000);
@@ -153,6 +157,7 @@
     }
   });
   document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("focus", refresh);
   refresh();
 </script>
 </body>

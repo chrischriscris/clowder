@@ -78,6 +78,13 @@ export async function down(repo, inst) {
   }
 }
 
+// The last job as recorded, with its exit code (null while it runs).
+export function lastJob(repo, inst) {
+  const f = files(repo, inst);
+  const job = readJson(f.job);
+  return job && { ...job, exit: readExit(f.exit) };
+}
+
 // What the last job is doing now: { action, state: "busy" | "failed" } or null when there is
 // nothing to show. An up job counts as done once the app serves; a start command that exits
 // with 0 (one that starts a daemon) gets a minute and a half to get there.
@@ -105,11 +112,22 @@ export function jobState(repo, inst) {
 
 // The end of the job log and of any app logs the repo lists in clowder.json.
 export function logs(repo, inst, lines = 200) {
+  // Reads only the end of the file: a dev server's log can grow large.
   const tail = (file) => {
+    let fd;
     try {
-      return fs.readFileSync(file, "utf8").split("\n").slice(-lines).join("\n");
+      fd = fs.openSync(file, "r");
+      const size = fs.fstatSync(fd).size;
+      const len = Math.min(size, 256 * 1024);
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, size - len);
+      let text = buf.toString("utf8");
+      if (len < size) text = text.slice(text.indexOf("\n") + 1); // drop the partial first line
+      return text.split("\n").slice(-lines).join("\n");
     } catch {
       return null;
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
     }
   };
   const parts = [];

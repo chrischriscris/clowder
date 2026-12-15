@@ -13,7 +13,7 @@ import { discover } from "./discover.mjs";
 import { down, logs, up } from "./jobs.mjs";
 import { forgetRepo } from "./repo.mjs";
 import { HUB_FILE, HUB_NAME, describe, hubInfo, loadRepos, origin } from "./state.mjs";
-import { HOME, esc, writeJson } from "./util.mjs";
+import { HOME, alive, esc, writeJson } from "./util.mjs";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "ui");
 const page = (file) => fs.readFileSync(path.join(UI, file), "utf8");
@@ -60,10 +60,9 @@ async function findRepo(name) {
 
 // The same for each repo's worktrees, which every proxied request needs.
 const instanceCache = new Map();
-async function instances(repo, { fresh = false } = {}) {
+async function instances(repo, maxAge) {
   const hit = instanceCache.get(repo.root) ?? { at: 0, list: [], pending: null };
-  const age = Date.now() - hit.at;
-  if (age > 2000 || (fresh && age > 1000)) {
+  if (Date.now() - hit.at > maxAge) {
     hit.pending ??= discover(repo).then(
       (list) => instanceCache.set(repo.root, { at: Date.now(), list, pending: null }),
       () => instanceCache.set(repo.root, { ...hit, pending: null }),
@@ -73,12 +72,18 @@ async function instances(repo, { fresh = false } = {}) {
   }
   return instanceCache.get(repo.root).list;
 }
+// A worktree by name. One that is running is trusted for a minute while its process is alive,
+// so browsing an app doesn't look at git and the sockets every couple of seconds; anything else
+// (stopped, its process gone, a name not seen yet) is looked up again after a second.
 async function findInstance(repo, name) {
-  return (await instances(repo)).find((i) => i.name === name) ?? (await instances(repo, { fresh: true })).find((i) => i.name === name) ?? null;
+  const byName = (list) => list.find((i) => i.name === name) ?? null;
+  const known = byName(await instances(repo, 60_000));
+  if (known?.running && known.pids.some(alive)) return known;
+  return byName(await instances(repo, 1000));
 }
 
-function send(res, status, type, body) {
-  res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+function send(res, status, type, body, cache = "no-store") {
+  res.writeHead(status, { "content-type": type, "cache-control": cache });
   res.end(body);
 }
 const json = (res, status, value) => send(res, status, "application/json", JSON.stringify(value));
@@ -86,7 +91,7 @@ const json = (res, status, value) => send(res, status, "application/json", JSON.
 async function api(req, res, url) {
   const p = url.pathname;
   if (p === "/__clowder/health") return json(res, 200, { service: "clowder", url: origin(hubPort, HUB_NAME) });
-  if (p === "/__clowder/overlay.js") return send(res, 200, "text/javascript; charset=utf-8", OVERLAY_JS);
+  if (p === "/__clowder/overlay.js") return send(res, 200, "text/javascript; charset=utf-8", OVERLAY_JS, "max-age=300");
   if (p === "/__clowder/api/state") {
     const only = url.searchParams.get("repo");
     const detail = url.searchParams.has("detail");
@@ -206,7 +211,8 @@ function proxy(req, res, repo, inst) {
       up.on("error", () => res.destroy());
     },
   );
-  upstream.on("error", () => {
+  upstream.on("error", (err) => {
+    if (err.code === "ECONNREFUSED") instanceCache.delete(repo.root); // stopped or moved: look again next time
     if (!res.headersSent) send(res, 502, "text/plain", `${inst.name} (:${inst.port}) did not answer`);
     else res.destroy();
   });
@@ -259,7 +265,10 @@ async function onUpgrade(req, socket, head) {
     if (head.length) upstream.write(head);
     socket.pipe(upstream).pipe(socket);
   });
-  upstream.on("error", () => socket.destroy());
+  upstream.on("error", (err) => {
+    if (err.code === "ECONNREFUSED") instanceCache.delete(repo.root);
+    socket.destroy();
+  });
   socket.on("close", () => upstream.destroy());
 }
 

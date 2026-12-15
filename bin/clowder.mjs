@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { owningCheckout } from "../src/discover.mjs";
-import { serve } from "../src/hub.mjs";
-import { down, logs, up } from "../src/jobs.mjs";
+import { checkouts, owningCheckout } from "../src/discover.mjs";
+import { down, lastJob, logs, up } from "../src/jobs.mjs";
 import { forgetRepo, loadRepo, registerRepo, registeredRepos, repoNames, repoRoot } from "../src/repo.mjs";
-import { HUB_FILE, describe, hubInfo } from "../src/state.mjs";
-import { HOME, alive } from "../src/util.mjs";
+import { HUB_FILE, describe, hubInfo, instanceUrl } from "../src/state.mjs";
+import { HOME, alive, tildify } from "../src/util.mjs";
 
 const HELP = `clowder: one local address per git worktree, a page listing them, and a switcher in each app.
 "meow" is the same command, shorter.
@@ -67,14 +67,39 @@ async function ensureHub() {
 }
 
 // The worktree named on the command line, or the one the current folder is in.
-async function pick(repo, port) {
-  const state = await describe(repo, { port, maxAge: 0 });
+function choose(repo, list) {
   const cwd = fs.realpathSync(process.cwd());
   const inst = target
-    ? state.instances.find((i) => i.name === target)
-    : state.instances.find((i) => i.path === owningCheckout(cwd, state.instances.map((x) => x.path)));
+    ? list.find((i) => i.name === target)
+    : list.find((i) => i.path === owningCheckout(cwd, list.map((x) => x.path)));
   if (!inst) fail(target ? `no worktree named ${target} in ${repo.name}` : "this folder isn't in a worktree of the repo");
   return inst;
+}
+
+// With what is running on it, for up and down.
+async function pick(repo, port) {
+  return choose(repo, (await describe(repo, { port, maxAge: 0 })).instances);
+}
+
+// Only its name, folder and address, which need no look at sockets: for url, open and logs.
+async function pickQuick(repo, port) {
+  const inst = choose(repo, await checkouts(repo));
+  return { ...inst, where: tildify(inst.path), url: instanceUrl(port, repo.name, inst) };
+}
+
+// Whether something accepts connections on the port, which costs far less than a full look.
+function portOpen(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host: "localhost", autoSelectFamily: true });
+    const done = (open) => {
+      socket.destroy();
+      resolve(open);
+    };
+    socket.setTimeout(500);
+    socket.once("connect", () => done(true));
+    socket.once("timeout", () => done(false));
+    socket.once("error", () => done(false));
+  });
 }
 
 function print(state) {
@@ -88,7 +113,7 @@ function print(state) {
 
 switch (command) {
   case "serve":
-    serve();
+    (await import("../src/hub.mjs")).serve();
     break;
 
   case "quit": {
@@ -130,7 +155,7 @@ switch (command) {
     const repo = await currentRepo();
     const hub = command === "open" ? await ensureHub() : hubInfo();
     if (!hub) fail("the hub isn't running; run clowder to start it");
-    const inst = await pick(repo, hub.port);
+    const inst = await pickQuick(repo, hub.port);
     if (!inst.url) fail(`${inst.where} has no address: another worktree has the same folder name`);
     if (command === "url") {
       console.log(inst.url);
@@ -157,6 +182,10 @@ switch (command) {
     const deadline = Date.now() + 180_000;
     for (;;) {
       await new Promise((r) => setTimeout(r, 1000));
+      // Wait cheaply while the port is still closed and the start command hasn't failed.
+      const job = lastJob(repo, inst);
+      const port = job?.port ?? inst.port;
+      if (port && !(job?.exit > 0) && Date.now() < deadline && !(await portOpen(port))) continue;
       const now = await pick(repo, hub.port);
       if (now.running) {
         console.log(now.url);
@@ -184,7 +213,7 @@ switch (command) {
 
   case "logs": {
     const repo = await currentRepo();
-    const inst = await pick(repo, hubInfo()?.port);
+    const inst = await pickQuick(repo, hubInfo()?.port);
     console.log(logs(repo, inst, lines) || "No logs yet.");
     break;
   }
