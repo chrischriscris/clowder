@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { connectHost, declaredPort, owningCheckout } from "../src/discover.mjs";
+import http from "node:http";
+import { connectHost, declaredPort, listeners, owningCheckout } from "../src/discover.mjs";
 import { dropsOrigin, parseHost, shareCookie } from "../src/hub.mjs";
 import { repoNames } from "../src/repo.mjs";
 import { portIn, slug } from "../src/util.mjs";
@@ -60,4 +61,13 @@ test("a folder belongs to the deepest worktree containing it", () => {
   expect(connectHost([{ host: "::1" }])).toBe("::1");
   expect(connectHost([{ host: "::1" }, { host: "127.0.0.1" }])).toBe("127.0.0.1");
   expect(connectHost([{ host: "*" }])).toBe("127.0.0.1");
+});
+
+test("the listening sockets leave out clowder's own process", async () => {
+  const server = http.createServer().listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const { port } = server.address();
+  const list = await listeners({ maxAge: 0 });
+  server.close();
+  expect(list.some((s) => s.port === port)).toBe(false);
 });

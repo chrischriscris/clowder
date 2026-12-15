@@ -34,7 +34,9 @@ const flags = new Set(args.filter((a) => a.startsWith("-")));
 const nIndex = args.indexOf("-n");
 const lines = nIndex >= 0 ? Number(args[nIndex + 1]) || 200 : 200;
 const positional = args.filter((a, i) => !a.startsWith("-") && !(nIndex >= 0 && i === nIndex + 1));
-const [command = "", target] = positional;
+const wantsHelp = flags.has("-h") || flags.has("--help");
+const command = wantsHelp ? "help" : (positional[0] ?? "");
+const target = positional[1];
 
 function fail(message) {
   console.error(`clowder: ${message}`);
@@ -52,7 +54,9 @@ async function ensureHub() {
   if (hubInfo()) return hubInfo();
   fs.mkdirSync(HOME, { recursive: true });
   const out = fs.openSync(path.join(HOME, "hub.log"), "a");
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], { detached: true, stdio: ["ignore", out, out] });
+  // Started from HOME, not from the worktree you're in, so the hub's own port never looks like
+  // that worktree's app.
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], { cwd: HOME, detached: true, stdio: ["ignore", out, out] });
   child.unref();
   for (let i = 0; i < 50; i++) {
     await new Promise((r) => setTimeout(r, 100));
@@ -194,12 +198,9 @@ switch (command) {
   }
 
   case "help":
-  case "-h":
-  case "--help":
     console.log(HELP);
     break;
 
   default:
-    if (flags.has("-h") || flags.has("--help")) console.log(HELP);
-    else fail(`unknown command ${command}; clowder help lists them`);
+    fail(`unknown command ${command}; clowder help lists them`);
 }

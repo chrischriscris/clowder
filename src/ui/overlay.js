@@ -7,6 +7,7 @@
   window.__clowderOverlay = true;
   const repo = m[2];
   const me = m[1] ?? "main";
+  const branch = document.currentScript?.dataset.branch ?? "";
 
   const host = document.createElement("clowder-overlay");
   const root = host.attachShadow({ mode: "open" });
@@ -39,6 +40,7 @@
   const pill = root.querySelector(".pill");
   const pop = root.querySelector(".pop");
   root.querySelector(".me").textContent = me;
+  root.querySelector(".branch").textContent = branch ? `· ${branch}` : "";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const here = () => location.pathname + location.search + location.hash;
 
@@ -98,10 +100,7 @@
     if (e.key === "Escape") close();
   });
 
-  const mount = () => {
-    document.documentElement.appendChild(host);
-    refresh().catch(() => {});
-  };
+  const mount = () => document.documentElement.appendChild(host);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
 })();

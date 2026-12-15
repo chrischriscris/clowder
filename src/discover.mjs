@@ -17,7 +17,11 @@ export async function listeners({ maxAge = 1500 } = {}) {
   socketCache.pending ??= (async () => {
     let list = await fromLsof();
     if (list === null && process.platform === "linux") list = await fromSs();
-    socketCache = { at: Date.now(), list: list ?? [], pending: null };
+    // The hub is never a worktree's app, even when it was started inside one.
+    const hubPid = readJson(path.join(HOME, "hub.json"))?.pid;
+    list = (list ?? []).filter((s) => s.pid !== process.pid && s.pid !== hubPid);
+    for (const key of answered.keys()) if (!list.some((s) => `${s.pid}:${s.port}` === key)) answered.delete(key);
+    socketCache = { at: Date.now(), list, pending: null };
     return socketCache.list;
   })();
   return socketCache.pending;
@@ -108,19 +112,27 @@ export function owningCheckout(dir, checkouts) {
 }
 
 // A worktree can have several listening processes (a dev server, an inspector, a database it
-// started), so without a configured port the first that answers HTTP is the app. Each socket is
-// asked once per process.
-const answered = new Map();
+// started), so without a configured port the first that answers HTTP is the app. A socket that
+// answers, or that speaks something else, is remembered while it listens. One that takes too
+// long (a dev server compiling its first page) is asked again next time, not written off.
+const answered = new Map(); // "pid:port" -> Promise<boolean>
 function answersHttp(socket) {
   const key = `${socket.pid}:${socket.port}`;
   if (answered.has(key)) return answered.get(key);
   const check = new Promise((resolve) => {
+    let slow = false;
     const req = http.get({ host: connectHost([socket]), port: socket.port, path: "/", timeout: 800 }, (res) => {
       res.destroy();
       resolve(true);
     });
-    req.on("timeout", () => req.destroy());
-    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      slow = true;
+      req.destroy();
+    });
+    req.on("error", () => {
+      if (slow) answered.delete(key);
+      resolve(false);
+    });
   });
   answered.set(key, check);
   return check;

@@ -19,11 +19,15 @@ let manual;
 const APP = `
 import http from "node:http";
 import path from "node:path";
-http.createServer((req, res) => {
+let connections = 0;
+const server = http.createServer((req, res) => {
   res.setHeader("set-cookie", "sid=1; Path=/");
   res.setHeader("content-type", "text/html");
+  res.setHeader("x-connection", String(req.socket.id));
   res.end("<html><head><title>t</title></head><body>hello from " + path.basename(process.cwd()) + " " + req.url + "</body></html>");
-}).listen(Number(process.env.PORT || 0), "127.0.0.1");
+});
+server.on("connection", (socket) => (socket.id = ++connections));
+server.listen(Number(process.env.PORT || 0), "127.0.0.1");
 `;
 
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { stdio: "pipe" }).toString();
@@ -64,7 +68,8 @@ beforeAll(async () => {
   git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "app");
   git(repo, "worktree", "add", "-q", "-b", "feature-x", worktree);
 
-  hub = spawn("node", [BIN, "serve"], { env, stdio: "ignore" });
+  // Started inside the main checkout, as when you run clowder there for the first time.
+  hub = spawn("node", [BIN, "serve"], { cwd: repo, env, stdio: "ignore" });
   await until(() => fs.existsSync(path.join(home, "hub.json")));
   hubPort = JSON.parse(fs.readFileSync(path.join(home, "hub.json"), "utf8")).port;
   // Any clowder command inside a repo adds it to the hub.
@@ -87,6 +92,18 @@ test("the hub page and the list of worktrees", async () => {
   const demo = await state();
   expect(demo.instances.map((i) => i.name).sort()).toEqual(["feature-x", "main"]);
   expect(demo.instances.every((i) => !i.running)).toBe(true);
+});
+
+test("--help prints help and starts nothing", () => {
+  const out = execFileSync("node", [BIN, "--help"], { cwd: repo, env: { ...env, CLOWDER_HOME: path.join(tmp, "help-home") } }).toString();
+  expect(out).toContain("clowder: one local address per git worktree");
+  expect(fs.existsSync(path.join(tmp, "help-home", "hub.json"))).toBe(false);
+});
+
+test("the hub never counts its own port as a worktree's app", async () => {
+  // The test hub was started inside demo's main checkout.
+  const demo = await state();
+  expect(demo.instances.some((i) => i.port === hubPort)).toBe(false);
 });
 
 test("other hosts are refused", async () => {
@@ -114,8 +131,11 @@ test("start, proxy with the overlay and shared cookies, then stop", async () => 
   const res = await request("feature-x.demo.localhost", "/some/page?q=1");
   expect(res.status).toBe(200);
   expect(res.body).toContain("hello from feature-x /some/page?q=1");
-  expect(res.body).toContain('<script src="/__clowder/overlay.js" defer></script></head>');
+  expect(res.body).toContain('<script src="/__clowder/overlay.js" data-branch="feature-x" defer></script></head>');
   expect(res.headers["set-cookie"][0]).toBe("sid=1; Path=/; Domain=demo.localhost");
+  // The hub keeps its connection to the app open between requests.
+  const again = await request("feature-x.demo.localhost", "/other");
+  expect(again.headers["x-connection"]).toBe(res.headers["x-connection"]);
 
   const url = execFileSync("node", [BIN, "url"], { cwd: worktree, env }).toString().trim();
   expect(url).toBe(`http://feature-x.demo.localhost:${hubPort}`);

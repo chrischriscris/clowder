@@ -13,7 +13,7 @@ import { discover } from "./discover.mjs";
 import { down, logs, up } from "./jobs.mjs";
 import { forgetRepo } from "./repo.mjs";
 import { HUB_FILE, HUB_NAME, describe, hubInfo, loadRepos, origin } from "./state.mjs";
-import { esc, writeJson } from "./util.mjs";
+import { HOME, esc, writeJson } from "./util.mjs";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "ui");
 const page = (file) => fs.readFileSync(path.join(UI, file), "utf8");
@@ -152,7 +152,8 @@ export function shareCookie(cookie, repoName) {
   return /;\s*domain=/i.test(cookie) || cookie.startsWith("__Host-") ? cookie : `${cookie}; Domain=${repoName}.localhost`;
 }
 
-const SCRIPT_TAG = Buffer.from(`<script src="/__clowder/overlay.js" defer></script>`);
+// The branch rides along in the tag, so a closed switcher never has to ask the hub for it.
+const scriptTag = (inst) => Buffer.from(`<script src="/__clowder/overlay.js" data-branch="${esc(inst.branch)}" defer></script>`);
 const HEAD_END = Buffer.from("</head>");
 const agent = new http.Agent({ keepAlive: true });
 
@@ -189,11 +190,13 @@ function proxy(req, res, repo, inst) {
         pending = Buffer.concat([pending, chunk]);
         const at = pending.indexOf(HEAD_END);
         if (at >= 0) {
-          write(Buffer.concat([pending.subarray(0, at), SCRIPT_TAG, pending.subarray(at)]));
+          write(Buffer.concat([pending.subarray(0, at), scriptTag(inst), pending.subarray(at)]));
           done = true;
+          pending = null;
         } else if (pending.length > 256 * 1024) {
           write(pending);
           done = true;
+          pending = null;
         }
       });
       up.on("end", () => {
@@ -268,6 +271,9 @@ export function serve({ ports = process.env.CLOWDER_PORT ? [Number(process.env.C
     console.error(`clowder: a hub is already running at ${hubInfo().url}`);
     process.exit(1);
   }
+  // Out of any worktree (clowder serve may be run inside one), so the hub doesn't hold its folder.
+  fs.mkdirSync(HOME, { recursive: true });
+  process.chdir(HOME);
   const server = http.createServer((req, res) => {
     onRequest(req, res).catch((err) => {
       if (!res.headersSent) send(res, 500, "text/plain", String(err?.stack ?? err));
