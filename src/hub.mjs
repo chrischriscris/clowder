@@ -20,6 +20,8 @@ const page = (file) => fs.readFileSync(path.join(UI, file), "utf8");
 const HUB_HTML = page("hub.html");
 const DOWN_HTML = page("down.html");
 const OVERLAY_JS = page("overlay.js");
+const LOGO_SVG = page("logo.svg");
+const FAVICON = fs.readFileSync(path.join(UI, "favicon.png"));
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const HUB_HOSTS = new Set([`${HUB_NAME}.localhost`, "localhost", "127.0.0.1", "[::1]"]);
@@ -92,6 +94,8 @@ async function api(req, res, url) {
   const p = url.pathname;
   if (p === "/__clowder/health") return json(res, 200, { service: "clowder", url: origin(hubPort, HUB_NAME) });
   if (p === "/__clowder/overlay.js") return send(res, 200, "text/javascript; charset=utf-8", OVERLAY_JS, "max-age=300");
+  if (p === "/__clowder/logo.svg") return send(res, 200, "image/svg+xml", LOGO_SVG, "max-age=300");
+  if (p === "/__clowder/favicon.png") return send(res, 200, "image/png", FAVICON, "max-age=300");
   if (p === "/__clowder/api/state") {
     const only = url.searchParams.get("repo");
     const detail = url.searchParams.has("detail");

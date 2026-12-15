@@ -1,0 +1,69 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.22745,0.22745,0.23922,1.00000",
+      "srgb:0.07843,0.07843,0.08627,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "name": "eyes",
+      "layers": [
+        {
+          "image-name": "core.svg",
+          "name": "core",
+          "glass": false
+        },
+        {
+          "image-name": "eyes.svg",
+          "name": "eyes",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.6
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "specular": true
+    },
+    {
+      "name": "cat",
+      "layers": [
+        {
+          "image-name": "cat.svg",
+          "name": "cat",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

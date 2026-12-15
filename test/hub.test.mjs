@@ -89,6 +89,10 @@ test("the hub page and the list of worktrees", async () => {
   const page = await request("clowder.localhost");
   expect(page.status).toBe(200);
   expect(page.body).toContain("Worktrees");
+  const icon = await request("clowder.localhost", "/__clowder/favicon.png");
+  expect([icon.status, icon.headers["content-type"]]).toEqual([200, "image/png"]);
+  const logo = await request("clowder.localhost", "/__clowder/logo.svg");
+  expect([logo.status, logo.headers["content-type"]]).toEqual([200, "image/svg+xml"]);
   const demo = await state();
   expect(demo.instances.map((i) => i.name).sort()).toEqual(["feature-x", "main"]);
   expect(demo.instances.every((i) => !i.running)).toBe(true);

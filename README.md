@@ -1,4 +1,9 @@
-# clowder
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="clowder" height="64">
+  </picture>
+</h1>
 
 A clowder is a group of cats. This one keeps a group of worktrees together.
 

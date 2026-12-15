@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>clowder</title>
+<link rel="icon" href="/__clowder/favicon.png">
 <style>
   :root {
     --bg: #ffffff; --fg: #18181b; --muted: #71717a; --line: #e4e4e7; --soft: #f4f4f5;
@@ -19,6 +20,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+  .logo { display: block; height: 26px; margin: 0 0 22px; }
   h1 { margin: 0 0 20px; font-size: 20px; font-weight: 600; }
   section { margin-bottom: 28px; }
   .repo { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -56,6 +58,7 @@
 </head>
 <body>
 <main>
+  <img class="logo" src="/__clowder/logo.svg" alt="clowder">
   <h1>Worktrees</h1>
   <div id="repos"></div>
   <p class="foot" id="foot"><code>clowder ls --json</code> prints this for scripts and agents.</p>
