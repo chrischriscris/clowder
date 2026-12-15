@@ -77,16 +77,22 @@ Optional, at the repo root. To keep it out of git, put it at `.git/clowder/confi
 | `port` | Where each worktree's port is declared: a number, or `{ env, key, default }` to read it from a dotenv file in the worktree (a bare port or a URL). Without it, clowder finds the port by itself. |
 | `shareCookies` | Send cookies to the whole repo (`Domain=<repo>.localhost`) so one sign-in works on every worktree. Only right when the worktrees share a backend. |
 | `overlay` | `false` to leave pages untouched. |
+| `switch` | `"reload"` to have the switcher navigate to the other worktree instead of showing it in place. |
 | `logs` | App log files to show next to clowder's own, relative to the worktree. |
 | `services` | Other local services to show as up or down; `port` takes the same forms as above. |
 
+## The switcher
+
+Picking another worktree in the switcher doesn't leave the page: the worktree loads in a frame over it, under the switcher, and fades in once it has painted, so you can flick between worktrees with the list still open. The address bar keeps the worktree you started on, and reloading goes back to it; ↗ on a row (or a cmd/ctrl-click) opens it for real. The fade follows the Animate box and your system's reduced-motion setting.
+
 ## Safety
 
-The hub only accepts connections from this machine and only for `clowder.localhost` and `*.localhost`, so a site that points its own domain at 127.0.0.1 can't reach it. Start, stop and remove need a header that browsers won't send cross-site without a preflight the hub never answers. For Next.js dev servers, the hub drops the `Origin` header on Next's dev endpoints only when the request comes from one of its own pages, because Next only trusts one-level `*.localhost` origins.
+The hub only accepts connections from this machine and only for `clowder.localhost` and `*.localhost`, so a site that points its own domain at 127.0.0.1 can't reach it. Start, stop and remove need a header that browsers won't send cross-site without a preflight the hub never answers. To show a worktree in the switcher's frame, the hub drops `X-Frame-Options` and `frame-ancestors` from its response only when another worktree of the same repo frames it. For Next.js dev servers, the hub drops the `Origin` header on Next's dev endpoints only when the request comes from one of its own pages, because Next only trusts one-level `*.localhost` origins.
 
 ## Limits
 
 - The switcher is added by rewriting HTML. Pages with a strict Content-Security-Policy that uses nonces won't run it.
+- Safari treats each worktree as its own site inside a frame and keeps cookies from it, so a worktree shown in the switcher looks signed out there. Use ↗, or `"switch": "reload"`.
 - One app per worktree for now.
 - No HTTPS. `*.localhost` is a secure context in browsers anyway.
 

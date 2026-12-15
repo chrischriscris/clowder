@@ -4,6 +4,7 @@
 //   clowder.localhost               the hub page
 //   <repo>.localhost               the repo's main checkout
 //   <worktree>.<repo>.localhost    one of its worktrees
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -20,6 +21,8 @@ const page = (file) => fs.readFileSync(path.join(UI, file), "utf8");
 const HUB_HTML = page("hub.html");
 const DOWN_HTML = page("down.html");
 const OVERLAY_JS = page("overlay.js");
+// In the script's URL, so a new overlay reaches pages at once despite its cache time.
+const OVERLAY_V = crypto.createHash("sha1").update(OVERLAY_JS).digest("hex").slice(0, 8);
 const LOGO_SVG = page("logo.svg");
 const FAVICON = fs.readFileSync(path.join(UI, "favicon.png"));
 
@@ -162,7 +165,31 @@ export function shareCookie(cookie, repoName) {
 }
 
 // The branch rides along in the tag, so a closed switcher never has to ask the hub for it.
-const scriptTag = (inst) => Buffer.from(`<script src="/__clowder/overlay.js" data-branch="${esc(inst.branch)}" defer></script>`);
+export const scriptTag = (repo, inst) =>
+  Buffer.from(
+    `<script src="/__clowder/overlay.js?v=${OVERLAY_V}" data-branch="${esc(inst.branch)}"${repo.config.switch === "reload" ? ' data-switch="reload"' : ""} defer></script>`,
+  );
+
+// The switcher shows other worktrees of the repo in a frame, so a page that forbids framing is
+// let through when that is who frames it.
+export function allowFraming(out, reqHeaders, repoName) {
+  if (reqHeaders["sec-fetch-dest"] !== "iframe") return;
+  let from = null;
+  try {
+    from = parseHost(new URL(reqHeaders.referer).host);
+  } catch {}
+  if (from?.repo !== repoName) return;
+  delete out["x-frame-options"];
+  for (const key of ["content-security-policy", "content-security-policy-report-only"]) {
+    if (!out[key]) continue;
+    const kept = out[key]
+      .split(";")
+      .filter((d) => !/^\s*frame-ancestors\b/i.test(d))
+      .join(";");
+    if (kept.trim()) out[key] = kept;
+    else delete out[key];
+  }
+}
 const HEAD_END = Buffer.from("</head>");
 const agent = new http.Agent({ keepAlive: true });
 
@@ -177,6 +204,7 @@ function proxy(req, res, repo, inst) {
     (up) => {
       const out = { ...up.headers };
       if (repo.config.shareCookies && out["set-cookie"]) out["set-cookie"] = out["set-cookie"].map((c) => shareCookie(c, repo.name));
+      if (repo.config.overlay) allowFraming(out, req.headers, repo.name);
       const html = inject && /^text\/html/i.test(out["content-type"] ?? "") && !out["content-encoding"];
       if (!html) {
         res.writeHead(up.statusCode, up.statusMessage, out);
@@ -199,7 +227,7 @@ function proxy(req, res, repo, inst) {
         pending = Buffer.concat([pending, chunk]);
         const at = pending.indexOf(HEAD_END);
         if (at >= 0) {
-          write(Buffer.concat([pending.subarray(0, at), scriptTag(inst), pending.subarray(at)]));
+          write(Buffer.concat([pending.subarray(0, at), scriptTag(repo, inst), pending.subarray(at)]));
           done = true;
           pending = null;
         } else if (pending.length > 256 * 1024) {

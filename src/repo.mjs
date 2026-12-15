@@ -111,6 +111,7 @@ function loadConfig(root, stateDir) {
     port: config.port ?? null,
     shareCookies: config.shareCookies === true,
     overlay: config.overlay !== false,
+    switch: config.switch === "reload" ? "reload" : "frame",
     services: Array.isArray(config.services) ? config.services : [],
     logs: Array.isArray(config.logs) ? config.logs : [],
   };

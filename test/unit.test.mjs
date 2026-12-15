@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { connectHost, declaredPort, listeners, owningCheckout } from "../src/discover.mjs";
-import { dropsOrigin, parseHost, shareCookie } from "../src/hub.mjs";
+import { allowFraming, dropsOrigin, parseHost, shareCookie } from "../src/hub.mjs";
 import { repoNames } from "../src/repo.mjs";
 import { portIn, slug } from "../src/util.mjs";
 
@@ -36,6 +36,22 @@ test("Origin is dropped only for Next's dev endpoints and only for the hub's own
   expect(dropsOrigin("/_next/webpack-hmr", "http://a.shop.localhost", own)).toBe(true);
   expect(dropsOrigin("/__nextjs_restart_dev", "http://evil.example", own)).toBe(false);
   expect(dropsOrigin("/api/data", "http://a.shop.localhost", own)).toBe(false);
+});
+
+test("framing is allowed only for the repo's own switcher frames", () => {
+  const headers = () => ({ "x-frame-options": "DENY", "content-security-policy": "default-src 'self'; frame-ancestors 'none'" });
+  const framed = { "sec-fetch-dest": "iframe", referer: "http://a.shop.localhost/x" };
+  let out = headers();
+  allowFraming(out, framed, "shop");
+  expect(out).toEqual({ "content-security-policy": "default-src 'self'" });
+  for (const req of [{ ...framed, referer: "http://a.other.localhost/" }, { ...framed, referer: "https://evil.com/" }, { referer: framed.referer }, { "sec-fetch-dest": "iframe" }]) {
+    out = headers();
+    allowFraming(out, req, "shop");
+    expect(out).toEqual(headers());
+  }
+  out = { "content-security-policy": "frame-ancestors 'self'" };
+  allowFraming(out, framed, "shop");
+  expect(out).toEqual({});
 });
 
 test("ports from numbers, URLs and dotenv files", () => {

@@ -135,7 +135,7 @@ test("start, proxy with the overlay and shared cookies, then stop", async () => 
   const res = await request("feature-x.demo.localhost", "/some/page?q=1");
   expect(res.status).toBe(200);
   expect(res.body).toContain("hello from feature-x /some/page?q=1");
-  expect(res.body).toContain('<script src="/__clowder/overlay.js" data-branch="feature-x" defer></script></head>');
+  expect(res.body).toMatch(/<script src="\/__clowder\/overlay\.js\?v=[0-9a-f]{8}" data-branch="feature-x" defer><\/script><\/head>/);
   expect(res.headers["set-cookie"][0]).toBe("sid=1; Path=/; Domain=demo.localhost");
   // The hub keeps its connection to the app open between requests.
   const again = await request("feature-x.demo.localhost", "/other");
