@@ -51,6 +51,15 @@ Running alongside portless (reading its routes, or sitting behind its HTTPS) is 
 - **Compare view.** The same path on two worktrees side by side in the hub.
 - **Screenshots.** `clowder shot <path> [worktrees…]`, using a local Playwright or Chrome if one is installed, never as a dependency.
 
+## After that: other machines (0.4)
+
+For agents running on a dev box, a VM or a cloud workspace while you browse from your laptop. In order of effort:
+
+- **SSH tunnel, documented and tested.** `ssh -L 8700:localhost:8700 box`, then `http://clowder.localhost:8700` on the laptop: `*.localhost` resolves on the laptop and the tunnel keeps the Host header, so it should already work. Maybe a `meow tunnel <host>` helper that opens it.
+- **A stable port per worktree.** Forwarders that rewrite the Host header (VS Code Remote, Codespaces, Gitpod) can't route by name, so the hub would also listen on one port per worktree, kept from one run to the next, with the switcher still added.
+- **Network access, opt-in.** The hub only answers this machine today. An opt-in mode for a LAN or Tailscale, with a token (a one-time link that sets a cookie) and names that resolve anywhere (`fix-login.shop.100-64-0-5.sslip.io` style), since `*.localhost` only works locally.
+- **One hub for several machines.** The hub on the laptop lists the worktrees of other machines' hubs (over a tunnel or Tailscale) next to its own, and proxies to them.
+
 ## Later
 
 - Work alongside portless: read its routes, or run behind its HTTPS.
@@ -64,7 +73,7 @@ Running alongside portless (reading its routes, or sitting behind its HTTPS) is 
 ## Out of scope
 
 - Separate databases per worktree. That's its own problem (Neon branches, Docker per worktree); clowder only shows which services are up.
-- Deploying anything, or any remote service.
+- Deploying anything, or a hosted service. Other machines are reached through your own tunnel or network, never through ours.
 
 ## Open questions
 
