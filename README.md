@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img src="assets/logo.svg" alt="clowder" height="64">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/logo.svg" alt="clowder" height="64">
   </picture>
 </h1>
 
@@ -19,10 +19,10 @@ It is meant to stay out of the way of a machine already busy with agents. It has
 
 ## Use
 
-Requires Node 20+ on macOS or Linux. clowder isn't on npm yet (it will be `clowder-dev`, which installs the `clowder` and `meow` commands), so for now:
+Requires Node 20+ on macOS or Linux. The package is `clowder-dev` (`clowder` was taken); it installs the `clowder` and `meow` commands.
 
 ```sh
-git clone https://github.com/chrischriscris/clowder && cd clowder && npm link   # or bun link
+npm install -g clowder-dev   # or bun add -g clowder-dev
 cd ~/code/shop
 clowder            # starts the hub if needed, adds this repo, lists its worktrees
 ```

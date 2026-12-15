@@ -37,10 +37,10 @@ Running alongside portless (reading its routes, or sitting behind its HTTPS) is 
 - Optional cookie sharing, service status, app logs, `clowder.json` or a local, uncommitted config.
 - CLI: `ls --json`, `url`, `open`, `up --wait`, `down`, `logs`, `forget`, `serve`, `quit`.
 - Tests: units plus an end-to-end run against a real hub, repo and worktree.
+- On npm as `clowder-dev`, installing the `clowder` and `meow` commands.
 
 ## Next: agents (0.2)
 
-- **On npm** as `clowder-dev` (`clowder` is taken), still installing the `clowder` and `meow` commands.
 - **Notes to a worktree.** In the overlay, click an element, write a note, and it is saved for that worktree with the page, the element (selector and text) and optionally a screenshot. `clowder notes` prints and clears pending notes, so the agent in that worktree can pick them up whatever tool it runs in. The browser becomes the way to send feedback to each agent.
 - **Skill file.** A short `SKILL.md` / AGENTS snippet: how to find your own URL (`clowder url`), start and wait (`clowder up --wait`), read logs, and check for notes.
 - **MCP server** (`clowder mcp`, stdio, still zero-dependency) with the same tools: `list`, `url`, `up`, `down`, `logs`, `notes`.
