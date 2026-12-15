@@ -1,0 +1,345 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>clowder demo</title>
+<style>
+@font-face { font-family: Satoshi; src: url("Satoshi-Variable.ttf"); font-weight: 300 900; }
+:root {
+  --bg: #0a0b0d; --panel: #131417; --panel2: #18191d; --line: #26272c; --fg: #f4f4f5; --muted: #9b9ba3;
+  --green: #22c55e; --amber: #f5a524; --blue: #93b4ff;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --ui: -apple-system, system-ui, "Segoe UI", sans-serif;
+}
+html, body { margin: 0; background: var(--bg); overflow: hidden; }
+#fit { width: 100%; aspect-ratio: 16 / 9; position: relative; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; color: var(--fg);
+  font-family: var(--ui); background: radial-gradient(1200px 600px at 50% 110%, #12161c 0%, var(--bg) 60%); }
+.scene { position: absolute; inset: 0; }
+
+/* shared motion */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vanish { from { opacity: 1; } to { opacity: 0; } }
+@keyframes leave { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-10px) scale(.985); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.9); } 70% { opacity: 1; transform: scale(1.03); } 100% { opacity: 1; transform: none; } }
+@keyframes type { from { width: 0; } }
+@keyframes wiggle { 0%,100% { transform: none; } 20% { transform: rotate(-2deg); } 40% { transform: rotate(2deg); } 60% { transform: rotate(-1.5deg); } 80% { transform: rotate(1deg); } }
+@keyframes glow { 0% { color: var(--fg); text-shadow: none; } 40% { color: #7ff0a8; text-shadow: 0 0 18px rgba(34,197,94,.7); } 100% { color: #b9f5cf; text-shadow: 0 0 0 transparent; } }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes blinkcaret { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
+@keyframes click { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(2.2); opacity: 0; } }
+
+.kicker { position: absolute; left: 0; right: 0; top: 46px; text-align: center; font-family: Satoshi, var(--ui); font-weight: 700;
+  font-size: 40px; letter-spacing: -.02em; line-height: 1.15; }
+.kicker em { font-style: normal; color: var(--muted); font-weight: 500; }
+
+/* windows */
+.win { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 2px 0 rgba(255,255,255,.03) inset; }
+.bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #1a1b1f; border-bottom: 1px solid var(--line); }
+.lights { display: flex; gap: 7px; flex: none; }
+.lights i { width: 11px; height: 11px; border-radius: 50%; background: #3a3b40; display: block; }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.url { position: relative; flex: 1; margin: 0 70px; height: 26px; border-radius: 8px; background: #0f1013; color: #d4d4d8;
+  font: 13px var(--ui); display: flex; align-items: center; justify-content: center; }
+.url span { position: absolute; }
+.url b { font-weight: 500; color: var(--fg); }
+.url .path { color: var(--muted); }
+
+/* scene 1 */
+.tabs { position: absolute; left: 140px; right: 140px; top: 150px; height: 44px; background: #1a1b1f; border: 1px solid var(--line);
+  border-radius: 12px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.tab { height: 30px; padding: 0 14px; border-radius: 8px; background: #26272c; color: #d4d4d8; font: 13px var(--ui); display: flex;
+  align-items: center; gap: 8px; }
+.tab::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: #3f3f46; }
+.tab.q { margin-left: auto; background: transparent; color: var(--amber); font-weight: 600; font-size: 15px; }
+.tab.q::before { display: none; }
+.term { position: absolute; top: 230px; width: 320px; height: 150px; padding: 0; }
+.term .body { padding: 16px 18px; font: 13.5px/1.75 var(--mono); color: #d4d4d8; white-space: nowrap; }
+.term .dir { color: var(--muted); }
+.term .ok { color: var(--green); }
+.typed { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: nowrap; }
+.bubble { position: absolute; left: 50%; top: 440px; transform-origin: 50% 0; margin-left: -230px; width: 460px; text-align: center;
+  font: 600 22px var(--ui); color: var(--fg); }
+.bubble small { display: block; margin-top: 8px; font: 15px var(--ui); color: var(--muted); }
+
+/* scene 2 */
+.term2 { left: 200px; top: 175px; width: 880px; height: 340px; }
+.term2 .body { padding: 22px 26px; font: 16px/1.9 var(--mono); color: #d4d4d8; white-space: pre; }
+.term2 .line { opacity: 0; }
+.term2 .u { color: var(--fg); }
+.caret { display: inline-block; width: 9px; height: 19px; background: #d4d4d8; vertical-align: -3px; margin-left: 2px; }
+
+/* scene 3: hub page */
+.hubwin { left: 110px; top: 150px; width: 1060px; height: 478px; }
+.hub { padding: 26px 34px; }
+.hub img { height: 24px; display: block; margin-bottom: 18px; }
+.hub h2 { margin: 0 0 14px; font: 600 18px var(--ui); display: flex; align-items: center; }
+.hub h2 small { margin-left: auto; font: 13px var(--ui); color: var(--muted); display: flex; gap: 16px; }
+.hub h2 small i { font-style: normal; }
+.hub table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.hub th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.hub td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; height: 40px; }
+.hub tr:last-child td { border-bottom: 0; }
+.hub .n { font-weight: 600; } .hub .br { color: var(--muted); font: 12.5px var(--mono); margin-top: 3px; }
+.hub .c { color: #d4d4d8; } .hub .c small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.hub .pr { color: var(--blue); } .hub .pr small { display: block; color: var(--muted); font-size: 12px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3f3f46; margin-right: 7px; vertical-align: 1px; }
+.dot.on { background: var(--green); } .dot.busy { background: var(--amber); }
+.st { font: 13px var(--mono); color: #d4d4d8; position: relative; }
+.btns { display: flex; gap: 6px; justify-content: flex-end; position: relative; height: 28px; }
+.btn { font: 12.5px var(--ui); padding: 5px 11px; border-radius: 7px; border: 1px solid var(--line); color: var(--fg); background: transparent; white-space: nowrap; }
+.btn.p { background: #f4f4f5; color: #111; border-color: #f4f4f5; font-weight: 500; }
+.swap { position: absolute; right: 0; top: 0; display: flex; gap: 6px; }
+.swapl { position: absolute; left: 14px; top: 12px; white-space: nowrap; }
+
+/* scene 4: app + switcher */
+.appwin { left: 150px; top: 140px; width: 980px; height: 540px; }
+.page { position: absolute; left: 0; right: 0; top: 41px; bottom: 0; }
+.shop { padding: 30px 46px; }
+.shop .nav { display: flex; align-items: center; gap: 22px; font: 14px var(--ui); color: var(--muted); margin-bottom: 30px; }
+.shop .nav b { color: var(--fg); font: 700 18px Satoshi, var(--ui); margin-right: 12px; }
+.shop h3 { margin: 0 0 18px; font: 700 28px Satoshi, var(--ui); letter-spacing: -.01em; }
+.cart { display: grid; grid-template-columns: 1fr 300px; gap: 26px; }
+.items { border: 1px solid var(--line); border-radius: 12px; }
+.item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.item:last-child { border-bottom: 0; }
+.item .thumb { width: 44px; height: 44px; border-radius: 9px; background: linear-gradient(135deg, #2b2f38, #1c1f25); flex: none; }
+.item .pr { margin-left: auto; color: #d4d4d8; font-variant-numeric: tabular-nums; }
+.sum { border: 1px solid var(--line); border-radius: 12px; padding: 18px; font-size: 14px; color: #d4d4d8; }
+.sum .row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+.sum .tot { color: var(--fg); font-weight: 600; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+.pay { margin-top: 16px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
+.pay.old { background: #3b82f6; color: white; }
+.pay.new { background: var(--green); color: #052e12; }
+.fields { display: grid; gap: 8px; margin-top: 14px; }
+.fields div { height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #0f1013; color: #5b5b63; font-size: 12.5px; display: flex; align-items: center; padding: 0 10px; }
+.onetap { display: flex; gap: 8px; margin-top: 14px; }
+.onetap div { flex: 1; height: 38px; border-radius: 9px; background: #0f1013; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 13px; color: #d4d4d8; }
+.flag { display: inline-block; margin-left: 10px; font: 600 11px var(--ui); color: #052e12; background: #86efac; border-radius: 999px; padding: 3px 8px; vertical-align: 5px; }
+.sw { position: absolute; right: 16px; bottom: 16px; font: 12px/1.4 var(--ui); }
+.pill { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; background: #232327;
+  color: #fafafa; font-weight: 500; box-shadow: 0 4px 14px rgba(0,0,0,.4); border: 1px solid #33343a; white-space: nowrap; }
+.pill .sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.pill .b { color: #a1a1aa; font-weight: 400; }
+.pop { position: absolute; right: 0; bottom: 36px; width: 290px; padding: 6px; border-radius: 10px; background: #18181b; border: 1px solid #2e2e33;
+  box-shadow: 0 12px 32px rgba(0,0,0,.5); transform-origin: 100% 100%; }
+.pop .h { padding: 6px 8px 4px; color: #a1a1aa; font-size: 11px; }
+.pop .it { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 6px; position: relative; }
+.pop .it small { color: #a1a1aa; font: 11px var(--mono); }
+.pop .cur { background: #27272a; }
+.pop .hov { position: absolute; inset: 0; border-radius: 6px; background: #2f2f34; z-index: -1; }
+.pop .foot { border-top: 1px solid #2e2e33; margin-top: 4px; padding: 8px 8px 4px; color: var(--blue); }
+
+/* cursor */
+.cursor { position: absolute; left: 0; top: 0; width: 22px; height: 22px; z-index: 50; pointer-events: none; }
+.cursor svg { display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.ring { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); opacity: 0; }
+
+/* scene 5 */
+.end { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
+.end .tag { font: 500 24px Satoshi, var(--ui); color: var(--muted); letter-spacing: -.01em; }
+.end .cmd { font: 18px var(--mono); padding: 12px 20px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.end .cmd span { color: var(--muted); }
+.end .gh { font: 15px var(--ui); color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="fit"><div id="stage">
+
+<!-- 1: the problem -->
+<div class="scene" style="animation: leave .45s ease-in 5.2s forwards">
+  <div class="kicker" style="animation: rise .6s ease-out .2s both">Three agents. Three worktrees. <em>Three ports.</em></div>
+  <div class="tabs" style="animation: rise .6s ease-out .5s both">
+    <div class="tab" style="animation: pop .4s ease-out .8s both">localhost:3000</div>
+    <div class="tab" style="animation: pop .4s ease-out .95s both, wiggle .5s ease-in-out 3.5s">localhost:3001</div>
+    <div class="tab" style="animation: pop .4s ease-out 1.1s both, wiggle .5s ease-in-out 3.65s">localhost:3002</div>
+    <div class="tab q" style="animation: pop .45s ease-out 3.3s both">?</div>
+  </div>
+  <div class="win term" style="left:140px; animation: rise .6s ease-out 1.1s both">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="body"><span class="dir">~/code/shop</span><br>$ npm run dev<br><span class="typed" style="width:30ch; animation: type .5s steps(30) 1.9s both"><span class="ok">▲</span> Ready on localhost:3000</span></div>
+  </div>
+  <div class="win term" style="left:480px; animation: rise .6s ease-out 1.3s both">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="body"><span class="dir">…/.worktrees/fix-login</span><br>$ npm run dev<br><span class="typed" style="width:30ch; animation: type .5s steps(30) 2.2s both"><span class="ok">▲</span> Ready on localhost:3001</span></div>
+  </div>
+  <div class="win term" style="left:820px; animation: rise .6s ease-out 1.5s both">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="body"><span class="dir">…/.worktrees/new-checkout</span><br>$ npm run dev<br><span class="typed" style="width:30ch; animation: type .5s steps(30) 2.5s both"><span class="ok">▲</span> Ready on localhost:3002</span></div>
+  </div>
+  <div class="bubble" style="animation: pop .5s ease-out 3.3s both">Which tab was fix-login?<small>…and which port will the next one take?</small></div>
+</div>
+
+<!-- 2: meow -->
+<div class="scene" style="animation: appear .01s 5.55s both, leave .45s ease-in 10.1s forwards">
+  <div class="kicker" style="animation: rise .6s ease-out 7.4s both">One address per worktree.</div>
+  <div class="win term2" style="animation: rise .6s ease-out 5.6s both">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div></div>
+<div class="body"><span class="dir">~/code/shop</span> $ <span class="typed" style="width:4ch; animation: type .45s steps(4) 6.1s both">meow</span><span class="caret" style="animation: blinkcaret 1s steps(1) 5.6s 1 both, vanish .01s 6.7s forwards"></span>
+<span class="line" style="animation: appear .2s 6.8s both">Hub: <span class="u">http://clowder.localhost</span></span>
+
+<span class="line" style="animation: appear .2s 6.95s both">shop  <span class="dir">~/code/shop</span></span>
+<span class="line" style="animation: appear .2s 7.05s both">  <span style="color:var(--green)">●</span> main          main            <span class="u" style="animation: glow 1.4s ease-out 7.9s both">http://shop.localhost</span></span>
+<span class="line" style="animation: appear .2s 7.15s both">  <span style="color:var(--green)">●</span> fix-login     fix/login       <span class="u" style="animation: glow 1.4s ease-out 8.05s both">http://fix-login.shop.localhost</span></span>
+<span class="line" style="animation: appear .2s 7.25s both">  <span style="color:var(--green)">●</span> new-checkout  feat/checkout   <span class="u" style="animation: glow 1.4s ease-out 8.2s both">http://new-checkout.shop.localhost</span></span>
+<span class="line" style="animation: appear .2s 7.35s both">  <span class="dir">○</span> dark-mode     feat/dark-mode  <span class="dir">stopped</span></span></div>
+  </div>
+</div>
+
+<!-- 3: hub page -->
+<div class="scene" style="animation: appear .01s 10.5s both, leave .45s ease-in 16.6s forwards">
+  <div class="kicker" style="animation: rise .6s ease-out 11.0s both">Every worktree on one page.</div>
+  <div class="win hubwin" style="animation: rise .6s ease-out 10.55s both">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div><div class="url"><span><b>clowder.localhost</b></span></div></div>
+    <div class="hub">
+      <img src="../logo-dark.svg" alt="">
+      <h2>shop <small><i><span class="dot on"></span>Postgres</i><i><span class="dot on"></span>Redis</i></small></h2>
+      <table>
+        <tr><th style="width:170px">Worktree</th><th style="width:130px">Status</th><th>Last commit</th><th style="width:80px">PR</th><th style="width:170px"></th></tr>
+        <tr style="animation: rise .4s ease-out 10.9s both"><td><div class="n">main</div><div class="br">main</div></td><td class="st"><span class="dot on"></span>:3000</td><td class="c">Merge pull request #12 from fix/cart<small>2 hours ago</small></td><td></td><td><div class="btns"><span class="btn p">Open</span><span class="btn">Logs</span><span class="btn">Stop</span></div></td></tr>
+        <tr style="animation: rise .4s ease-out 11.0s both"><td><div class="n">fix-login</div><div class="br">fix/login</div></td><td class="st"><span class="dot on"></span>:3001</td><td class="c">Keep the session after a password reset<small>12 minutes ago</small></td><td class="pr">#14<small>draft</small></td><td><div class="btns"><span class="btn p">Open</span><span class="btn">Logs</span><span class="btn">Stop</span></div></td></tr>
+        <tr style="animation: rise .4s ease-out 11.1s both"><td><div class="n">new-checkout</div><div class="br">feat/checkout</div></td><td class="st"><span class="dot on"></span>:3002</td><td class="c">One-tap checkout behind a flag<small>3 minutes ago</small></td><td class="pr">#15<small>draft</small></td><td><div class="btns"><span class="btn p">Open</span><span class="btn">Logs</span><span class="btn">Stop</span></div></td></tr>
+        <tr style="animation: rise .4s ease-out 11.2s both"><td><div class="n">dark-mode</div><div class="br">feat/dark-mode</div></td>
+          <td class="st">
+            <span class="swapl" style="animation: vanish .01s 12.95s forwards"><span class="dot"></span>stopped</span>
+            <span class="swapl" style="animation: appear .01s 12.95s both, vanish .01s 14.6s forwards"><span class="dot busy" style="animation: pulse .8s ease-in-out infinite"></span>starting</span>
+            <span class="swapl" style="animation: appear .25s 14.6s both"><span class="dot on"></span>:3003</span>
+          </td>
+          <td class="c">Dark theme tokens for every surface<small>yesterday</small></td><td></td>
+          <td><div class="btns">
+            <span class="swap" style="animation: vanish .01s 12.95s forwards"><span class="btn" id="startbtn">Start</span></span>
+            <span class="swap" style="animation: appear .01s 12.95s both, vanish .01s 14.6s forwards"><span class="btn" style="opacity:.5">Starting…</span></span>
+            <span class="swap" style="animation: appear .25s 14.6s both"><span class="btn p">Open</span><span class="btn">Logs</span><span class="btn">Stop</span></span>
+          </div></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="cursor" id="cur3"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l14 9.5-6.2 1.2 3.6 6.6-2.6 1.4-3.6-6.7L3 18z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg><div class="ring" style="animation: click .45s ease-out 12.9s forwards"></div></div>
+</div>
+
+<!-- 4: switcher -->
+<div class="scene" style="animation: appear .01s 17.0s both, leave .45s ease-in 23.1s forwards">
+  <div class="kicker" style="animation: rise .6s ease-out 17.5s both">Same page, another worktree. <em>One click.</em></div>
+  <div class="win appwin" style="animation: rise .6s ease-out 17.05s both">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="url">
+        <span style="animation: vanish .2s 20.25s forwards"><b>fix-login.shop.localhost</b><span class="path">/checkout</span></span>
+        <span style="animation: appear .25s 20.3s both"><b>new-checkout.shop.localhost</b><span class="path">/checkout</span></span>
+      </div></div>
+    <div class="page" style="animation: vanish .2s 20.25s forwards">
+      <div class="shop">
+        <div class="nav"><b>shop</b><span>New in</span><span>Men</span><span>Women</span><span style="margin-left:auto">Cart (2)</span></div>
+        <h3>Checkout</h3>
+        <div class="cart">
+          <div class="items">
+            <div class="item"><div class="thumb"></div><div>Canvas tote<br><small style="color:var(--muted)">Natural</small></div><div class="pr">$24.00</div></div>
+            <div class="item"><div class="thumb"></div><div>Field cap<br><small style="color:var(--muted)">Olive</small></div><div class="pr">$18.00</div></div>
+          </div>
+          <div class="sum">
+            <div class="row"><span>Subtotal</span><span>$42.00</span></div>
+            <div class="row"><span>Shipping</span><span>Free</span></div>
+            <div class="row tot"><span>Total</span><span>$42.00</span></div>
+            <div class="fields"><div>Card number</div><div>MM / YY   ·   CVC</div></div>
+            <div class="pay old">Pay $42.00</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="page" style="animation: appear .3s 20.3s both">
+      <div class="shop">
+        <div class="nav"><b>shop</b><span>New in</span><span>Men</span><span>Women</span><span style="margin-left:auto">Cart (2)</span></div>
+        <h3>Checkout <span class="flag">one-tap</span></h3>
+        <div class="cart">
+          <div class="items">
+            <div class="item"><div class="thumb"></div><div>Canvas tote<br><small style="color:var(--muted)">Natural</small></div><div class="pr">$24.00</div></div>
+            <div class="item"><div class="thumb"></div><div>Field cap<br><small style="color:var(--muted)">Olive</small></div><div class="pr">$18.00</div></div>
+          </div>
+          <div class="sum">
+            <div class="row tot" style="border:0; padding:0; margin:0 0 6px"><span>Total</span><span>$42.00</span></div>
+            <div class="pay new">Pay with one tap</div>
+            <div class="onetap"><div>Apple Pay</div><div>Google Pay</div></div>
+            <div style="margin-top:12px; color:var(--muted); font-size:12.5px">Card details saved from your last order.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="sw">
+      <div class="pop" style="animation: pop .25s ease-out 19.05s both, vanish .15s 20.15s forwards">
+        <div class="h">Open /checkout on</div>
+        <div class="it"><span>main</span><small>:3000</small></div>
+        <div class="it cur"><span>fix-login</span><small>here</small></div>
+        <div class="it" id="target"><span class="hov" style="animation: appear .12s 19.75s both"></span><span>new-checkout</span><small>:3002</small></div>
+        <div class="it"><span>dark-mode</span><small>:3003</small></div>
+        <div class="foot">All worktrees →</div>
+      </div>
+      <div class="pill" id="pill">
+        <span class="sdot"></span>
+        <span style="position:relative; display:inline-grid">
+          <span style="grid-area:1/1; animation: vanish .15s 20.3s forwards">fix-login <span class="b">· fix/login</span></span>
+          <span style="grid-area:1/1; animation: appear .2s 20.35s both">new-checkout <span class="b">· feat/checkout</span></span>
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="cursor" id="cur4"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l14 9.5-6.2 1.2 3.6 6.6-2.6 1.4-3.6-6.7L3 18z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>
+    <div class="ring" style="animation: click .45s ease-out 18.95s forwards"></div>
+    <div class="ring" style="animation: click .45s ease-out 20.05s forwards"></div></div>
+</div>
+
+<!-- 5: end card -->
+<div class="scene end" style="animation: appear .01s 23.5s both">
+  <div style="animation: rise .7s ease-out 23.5s both">{{ENDLOGO}}</div>
+  <div class="tag" style="animation: rise .6s ease-out 24.0s both">One address per worktree, one page for all of them.</div>
+  <div class="cmd" style="animation: rise .6s ease-out 24.4s both"><span>$</span> npm install -g clowder-dev</div>
+  <div class="gh" style="animation: rise .6s ease-out 24.8s both">github.com/chrischriscris/clowder</div>
+</div>
+
+</div></div>
+<script>
+const DURATION = 28.5;
+const stage = document.getElementById("stage");
+const fit = document.getElementById("fit");
+const scale = () => fit.clientWidth / 1280;
+function layout() { stage.style.transform = `scale(${scale()})`; }
+layout(); addEventListener("resize", layout);
+
+let anims = [];
+function seek(t) { for (const a of anims) { a.pause(); a.currentTime = t * 1000; } }
+
+// Where an element sits on the stage once it has settled, for the cursor paths.
+function at(el, t, dx = 0.5, dy = 0.5) {
+  seek(t);
+  const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect(), k = scale();
+  return [(r.left - s.left + r.width * dx) / k, (r.top - s.top + r.height * dy) / k];
+}
+
+// A cursor that glides between points: [[time, [x, y]], ...], hidden outside [first, last].
+function path(el, points) {
+  const t0 = points[0][0], t1 = points.at(-1)[0];
+  el.animate(points.map(([t, [x, y]]) => ({ offset: (t - t0) / (t1 - t0), transform: `translate(${x}px, ${y}px)`, easing: "cubic-bezier(.45,0,.2,1)" })),
+    { duration: (t1 - t0) * 1000, delay: t0 * 1000, fill: "both" });
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay: t0 * 1000, fill: "both" });
+}
+
+addEventListener("load", () => {
+  anims = document.getAnimations();
+  const start = at(document.getElementById("startbtn"), 12.5, 0.45, 0.55);
+  path(document.getElementById("cur3"), [[11.6, [960, 650]], [12.85, start], [13.3, start], [14.3, [start[0] - 140, start[1] + 34]], [16.6, [start[0] - 150, start[1] + 38]]]);
+  const pill = at(document.getElementById("pill"), 18.8, 0.35, 0.55);
+  const target = at(document.getElementById("target"), 19.7, 0.3, 0.55);
+  path(document.getElementById("cur4"), [[17.9, [760, 600]], [18.9, pill], [19.35, pill], [20.0, target], [23.1, [target[0] + 40, target[1] + 90]]]);
+  anims = document.getAnimations();
+  seek(0);
+  if (location.hash.startsWith("#t=")) return seek(Number(location.hash.slice(3)));
+  if (location.hash === "#capture") return;
+  const t0 = performance.now();
+  const tick = (now) => { seek(((now - t0) / 1000) % DURATION); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+window.seek = seek;
+window.DURATION = DURATION;
+</script>
+</body>
+</html>

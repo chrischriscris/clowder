@@ -4,6 +4,7 @@
 | --- | --- |
 | `logo.svg`, `logo-dark.svg` | Logo for light and dark backgrounds. |
 | `logo-animated.svg`, `logo-animated-dark.svg` | The same, animated in CSS: the front cat blinks and the two others hide behind it, every 8 s. Still when reduced motion is on. The README picks one by color scheme. |
+| `demo.gif` | The 30-second demo in the README, rendered from `demo/` (see its README). |
 | `icon.png` | App icon, 1024 px, macOS style (margin and shadow). |
 | `social.png` | GitHub social preview, 1280×640. Set it in the repo's Settings → Social preview. |
 | `clowder.icon` | Source of the icon, an Icon Composer document. |

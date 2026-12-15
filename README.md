@@ -7,6 +7,8 @@
 
 A clowder is a group of cats. This one keeps a group of worktrees together.
 
+<img src="https://raw.githubusercontent.com/chrischriscris/clowder/main/assets/demo.gif" alt="clowder in 30 seconds: three worktrees get their own addresses, the hub lists and starts them, and the switcher opens the same page on another worktree." width="100%">
+
 When several agents (or you) work on one repo in parallel git worktrees, each runs its own dev server on some port, and you lose track of which is which. clowder gives every worktree an address, lists them all on one page, and adds a small switcher to every app so you can open the same page on another worktree.
 
 ```
