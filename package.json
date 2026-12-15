@@ -1,6 +1,6 @@
 {
   "name": "clowder-dev",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One local address per git worktree, a page listing them, and a switcher inside each app. For parallel agents and branches.",
   "type": "module",
   "bin": {
