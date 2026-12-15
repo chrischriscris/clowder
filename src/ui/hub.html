@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clowder</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #18181b; --muted: #71717a; --line: #e4e4e7; --soft: #f4f4f5;
+    --accent: #18181b; --accent-fg: #ffffff; --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --link: #2563eb;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161616; --fg: #ededed; --muted: #8f8f8f; --line: #2b2b2b; --soft: #1f1f1f;
+      --accent: #ededed; --accent-fg: #161616; --ok: #22c55e; --warn: #f59e0b; --bad: #f87171; --link: #7aa2ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { margin: 0 0 20px; font-size: 20px; font-weight: 600; }
+  section { margin-bottom: 28px; }
+  .repo { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  h2 small { font-weight: 400; color: var(--muted); margin-left: 8px; font-size: 12px; }
+  .side { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; color: var(--muted); font-size: 12.5px; }
+  .side a { color: inherit; }
+  .link { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--line); margin-right: 6px; vertical-align: 1px; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .dot.busy { background: var(--warn); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .wrap { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 780px; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .name { font-weight: 600; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+  .commit { color: var(--muted); max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status { white-space: nowrap; }
+  .note { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  a.pr { color: var(--link); text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .actions { white-space: nowrap; text-align: right; }
+  .btn { display: inline-block; font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line);
+         background: transparent; color: var(--fg); text-decoration: none; cursor: pointer; margin-left: 4px; }
+  .btn:hover { background: var(--soft); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn.primary:hover { opacity: .9; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .empty, .foot { color: var(--muted); font-size: 13px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .error { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Worktrees</h1>
+  <div id="repos"></div>
+  <p class="foot" id="foot"><code>clowder ls --json</code> prints this for scripts and agents.</p>
+</main>
+<script>
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const busy = new Set();
+
+  function status(i, repo) {
+    if (i.job?.state === "busy") return [`<span class="dot busy"></span>${i.job.action === "up" ? "starting" : "stopping"}`, ""];
+    if (i.running) return [`<span class="dot ok"></span><span class="mono">:${i.port}</span>`, ""];
+    if (i.portHeldBy) return [`<span class="dot warn"></span>port :${i.port} taken`, `by ${esc(i.portHeldBy)}`];
+    if (i.job?.state === "failed") return [`<span class="dot bad"></span>${i.job.action === "up" ? "start" : "stop"} failed`, `exit ${i.job.exit}`];
+    if (!i.name) return [`<span class="dot"></span>no address`, "another worktree has this folder name"];
+    return [`<span class="dot"></span>stopped`, ""];
+  }
+
+  function row(i, repo) {
+    const [st, note] = status(i, repo);
+    const key = `${repo.name}/${i.name}`;
+    const pr = i.pr ? `<a class="pr" href="${esc(i.pr.url)}" target="_blank" rel="noreferrer">#${i.pr.number}</a>${i.pr.isDraft ? '<span class="note">draft</span>' : ""}` : "";
+    const working = i.job?.state === "busy" || busy.has(key);
+    const logs = `<a class="btn" href="/__clowder/logs/${esc(key)}" target="_blank">Logs</a>`;
+    let actions = "";
+    if (i.running) {
+      actions = `<a class="btn primary" href="${esc(i.url)}/" target="_blank">Open</a>${logs}`
+        + `<button class="btn" data-act="down" data-key="${esc(key)}" ${working ? "disabled" : ""}>Stop</button>`;
+    } else if (i.name && !i.portHeldBy && repo.canStart) {
+      actions = `<button class="btn" data-act="up" data-key="${esc(key)}" ${working ? "disabled" : ""}>Start</button>${i.job ? logs : ""}`;
+    }
+    const changes = i.changes ? `<span class="note">${i.changes} uncommitted</span>` : "";
+    return `<tr>
+      <td><div class="name">${esc(i.name ?? i.where)}</div><div class="mono">${esc(i.branch || "detached")}</div></td>
+      <td class="status">${st}${note ? `<span class="note">${note}</span>` : ""}</td>
+      <td class="commit" title="${esc(i.commit?.subject)}">${esc(i.commit?.subject)}<span class="note">${esc(i.commit?.when)}</span>${changes}</td>
+      <td>${pr}</td>
+      <td class="actions">${actions}</td>
+    </tr>`;
+  }
+
+  function section(repo) {
+    const services = repo.services
+      .map((s) => `<span><span class="dot ${s.running ? "ok" : ""}"></span>${s.url ? `<a href="${esc(s.url)}" target="_blank">${esc(s.name)}</a>` : esc(s.name)}</span>`)
+      .join("");
+    // Running first, the main checkout on top within each group.
+    const list = [...repo.instances].sort((a, b) => b.running - a.running || b.isMain - a.isMain);
+    return `<section>
+      <div class="repo">
+        <h2>${esc(repo.name)}<small>${esc(repo.root)}</small></h2>
+        <div class="side">${services}<button class="link" data-forget="${esc(repo.name)}">Remove</button></div>
+      </div>
+      <div class="wrap"><table>
+        <thead><tr><th>Worktree</th><th>Status</th><th>Last commit</th><th>PR</th><th></th></tr></thead>
+        <tbody>${list.map((i) => row(i, repo)).join("")}</tbody>
+      </table></div>
+    </section>`;
+  }
+
+  // Refreshes only while the tab is visible, faster while something is starting or stopping.
+  let timer;
+  async function refresh() {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    try {
+      const data = await (await fetch("/__clowder/api/state?detail", { cache: "no-store" })).json();
+      document.getElementById("repos").innerHTML = data.repos.length
+        ? data.repos.map(section).join("")
+        : `<p class="empty">No repos yet. Run <code>clowder</code> inside a git repo to add it.</p>`;
+      const active = data.repos.some((r) => r.instances.some((i) => i.job?.state === "busy"));
+      timer = setTimeout(refresh, active ? 1000 : 4000);
+    } catch {
+      document.getElementById("foot").innerHTML = '<span class="error">The hub stopped. Run <code>clowder</code> to bring it back.</span>';
+      timer = setTimeout(refresh, 5000);
+    }
+  }
+
+  document.addEventListener("click", async (e) => {
+    const forget = e.target.closest("button[data-forget]");
+    if (forget) {
+      if (!confirm(`Remove ${forget.dataset.forget} from clowder? Its worktrees and files stay as they are.`)) return;
+      await fetch(`/__clowder/api/forget/${forget.dataset.forget}`, { method: "POST", headers: { "x-clowder": "1" } });
+      return refresh();
+    }
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const { act, key } = btn.dataset;
+    busy.add(key);
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/__clowder/api/${act}/${key}`, { method: "POST", headers: { "x-clowder": "1" } });
+      if (!res.ok) alert(await res.text());
+    } finally {
+      busy.delete(key);
+      refresh();
+    }
+  });
+  document.addEventListener("visibilitychange", refresh);
+  refresh();
+</script>
+</body>
+</html>

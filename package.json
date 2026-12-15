@@ -1,0 +1,39 @@
+{
+  "name": "clowder-dev",
+  "version": "0.1.0",
+  "description": "One local address per git worktree, a page listing them, and a switcher inside each app. For parallel agents and branches.",
+  "type": "module",
+  "bin": {
+    "clowder": "bin/clowder.mjs",
+    "meow": "bin/clowder.mjs"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "keywords": [
+    "git",
+    "worktree",
+    "localhost",
+    "dev-server",
+    "proxy",
+    "agents"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chrischriscris/clowder.git"
+  },
+  "homepage": "https://github.com/chrischriscris/clowder#readme",
+  "bugs": "https://github.com/chrischriscris/clowder/issues"
+}
